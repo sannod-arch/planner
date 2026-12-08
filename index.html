@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pamokų planuotojas</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2f6fed">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<script src="config.js"></script>
 <style>
 :root{--bg:#f4f6f9;--card:#fff;--tx:#1a1d23;--mut:#6b7280;--ac:#2f6fed;--ok:#168f55;--bad:#d6453d;--ln:#e3e6ec}
 @media(prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1e2126;--tx:#eceef2;--mut:#98a0ad;--ac:#6b9bff;--ok:#3fc582;--bad:#ff7a70;--ln:#2e3239}}
@@ -65,16 +68,7 @@ const durT=d=>String(d).replace('.',',')+' val.';
 const endT=(t,d)=>{const[h,m]=t.split(':').map(Number),x=h*60+m+d*60;return pad(Math.floor(x/60)%24)+':'+pad(Math.round(x%60))};
 const cmp=(a,b)=>(a.date+a.start).localeCompare(b.date+b.start);
 
-const DEF={settings:{rate:16,series:'OS',nextNo:3,issuer:'Olivija Šarkovska',receiver:'Goda Dicevičė',
-provider:'Paslaugos teikėjas: Olivija Šarkovska\nAdresas: Linkmenų g. 58-210, Vilnius, LT-08217\nIDV veiklos pažyma Nr. 1548019\nA.s. Nr. LT 247300010168245542\nBankas: Swedbank',
-client:'Paslaugos gavėjas: MB „Švietimo ikonos“\nĮmonės kodas: 307317974\nAdresas: Daugėliškio g. 32A-302A, Vilnius, LT-09300'},
-students:[
-{id:'elze',name:'Elzė',fmt:'nuotolinės',day:1,start:'17:00',dur:1,from:'2026-11-09',until:'',ex:[],active:true},
-{id:'augustas',name:'Augustas',fmt:'nuotolinės',day:1,start:'18:00',dur:1.5,from:'2026-11-09',until:'',ex:[],active:true},
-{id:'julius',name:'Julius',fmt:'nuotolinės',day:4,start:'18:30',dur:1.5,from:'2026-11-12',until:'',ex:[],active:true},
-{id:'motiejus',name:'Motiejus',fmt:'gyvos',day:4,start:'14:00',dur:1.5,from:'2026-11-05',until:'',ex:['2026-11-05'],active:true},
-{id:'emilis',name:'Emilis',fmt:'gyvos',day:4,start:'16:00',dur:1,from:'2026-11-12',until:'',ex:[],active:true}],
-lessons:[],invoices:[]};
+const DEF={settings:{rate:15,series:'SF',nextNo:1,issuer:'',receiver:'',provider:'',client:'',onboarded:false},students:[],lessons:[],invoices:[]};
 let D;
 try{D=JSON.parse(localStorage.getItem(K))}catch(e){}
 if(!D||!D.students)D=JSON.parse(JSON.stringify(DEF));
@@ -149,6 +143,7 @@ function lessonRow(l,showDate){
   <div class="acts">${bt}<button class="sm" onclick="editL('${l.id}')">✎</button></div></div>`;
 }
 function editL(id,date){
+  if(!id&&!D.students.length)return toast('Pirma pridėkite mokinį');
   const l=D.lessons.find(x=>x.id==id)||{date:date||iso(new Date()),sid:D.students[0].id,start:'16:00',dur:1,fmt:stu(D.students[0].id).fmt,status:'planned'};
   const so=D.students.map(s=>`<option value="${s.id}" ${s.id==l.sid?'selected':''}>${esc(s.name)}</option>`).join('');
   modal(`<h3>${id?'Keisti pamoką':'Nauja pamoka'}</h3>
@@ -208,7 +203,7 @@ function calendar(){
 function calGo(n){const d=new Date(cal.y,cal.m+n,1);cal.y=d.getFullYear();cal.m=d.getMonth();cal.sel=iso(d);render()}
 
 function students(){
-  return `<div class="bar"><b>Mokiniai</b><button class="pri sm" onclick="editS()">+ Mokinys</button></div>`+D.students.map(s=>`<div class="card"><div class="bar"><b>${esc(s.name)} ${s.active?'':'<small>(neaktyvus)</small>'}</b><button class="sm" onclick="editS('${s.id}')">✎ Keisti</button></div>
+  return `<div class="bar"><b>Mokiniai</b><button class="pri sm" onclick="editS()">+ Mokinys</button></div>`+(D.students.length?'':'<div class="card mut">Kol kas nėra mokinių. Spauskite „+ Mokinys“ arba importuokite .ics skiltyje „Nustatymai“ (mokinio vardas turi būti įvykio pavadinime).</div>')+D.students.map(s=>`<div class="card"><div class="bar"><b>${esc(s.name)} ${s.active?'':'<small>(neaktyvus)</small>'}</b><button class="sm" onclick="editS('${s.id}')">✎ Keisti</button></div>
   <span class="tag">${s.day==null?'—':DAYS[s.day]}, ${s.start}–${endT(s.start,s.dur)}</span><span class="tag">${s.fmt}</span><span class="tag">${durT(s.dur)} · ${money(Math.round(s.dur*D.settings.rate*100))} €</span></div>`).join('');
 }
 function editS(id){
@@ -300,7 +295,7 @@ function settings(){const s=D.settings;return `${acctCard()}<div class="card"><b
   <div class="card"><b>Duomenys (JSON) ir kalendorius</b><p class="acts"><button onclick="exportJ()">⬇ Eksportuoti JSON</button>
   <label class="btn">⬆ Importuoti JSON<input type="file" accept=".json" hidden onchange="impJ(this)"></label>
   <label class="btn">📅 Importuoti .ics<input type="file" accept=".ics" hidden onchange="impICS(this)"></label></p>
-  <small>.ics: paimami tik įvykiai, kurių pavadinime yra mokinio vardas. Duomenys saugomi šioje naršyklėje; darykite JSON kopijas.</small></div>`}
+  <small>.ics: paimami tik įvykiai, kurių pavadinime yra mokinio vardas. Duomenys saugomi šioje naršyklėje; darykite JSON kopijas.</small></div>${dataCard()}`}
 function saveSet(){Object.assign(D.settings,{rate:+$('#c_r').value||16,nextNo:+$('#c_n').value||1,series:$('#c_s').value,provider:$('#c_p').value,client:$('#c_c').value,issuer:$('#c_i').value,receiver:$('#c_v').value});save();toast('Išsaugota')}
 function exportJ(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));a.download='pamokos-'+iso(new Date())+'.json';a.click()}
 async function impJ(el){try{const j=JSON.parse(await el.files[0].text());if(!j.students||!j.lessons)throw 0;D=j;save();toast('Importuota');render()}catch(e){toast('Netinkamas JSON failas')}}
@@ -329,13 +324,13 @@ async function impICS(el){
       D.lessons.push({id:uid(),sid:s.id,date:iso(a),start:tm(a),dur,fmt:s.fmt,status:'planned'});one++;
     }
   }
-  save();toast(`Importuota: ${ser} serijos, ${one} pavienės pamokos`);render();
+  save();toast(ser+one?`Importuota: ${ser} serijos, ${one} pavienės pamokos`:'Nerasta įvykių su mokinių vardais – pirma pridėkite mokinius');render();
 }
 
 /* ---- Supabase (debesis) ---- */
-const SB_URL='https://qjqtslpgyflkaxxyhejz.supabase.co';
-const SB_KEY='sb_publishable_cCPAFFDaLbpu41EPzdq6ow_0q4x-8uW';   // <-- įklijuokite Supabase „anon / publishable“ raktą (Project Settings → API)
-let sb=null,user=null,skip=false,ready=false,cTimer=null,coolUntil=0;
+const SB_URL=(window.PP_CONFIG&&PP_CONFIG.url)||'';
+const SB_KEY=(window.PP_CONFIG&&PP_CONFIG.key)||'';   // nustatoma faile config.js
+let sb=null,user=null,skip=false,ready=false,cTimer=null,coolUntil=0,pulled=false;
 let authErr=(()=>{const q=new URLSearchParams(location.hash.slice(1)+'&'+location.search.slice(1));return (q.get('error_description')||'').replace(/\+/g,' ')})();
 try{if(window.supabase&&SB_KEY)sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){}
 const cst=t=>{const e=$('#cstat');if(e)e.textContent=t};
@@ -348,6 +343,7 @@ async function pull(){
   if(!sb||!user)return;
   const{data,error}=await sb.from('app_data').select('data').eq('user_id',user.id).maybeSingle();
   if(error){cst('⚠ klaida');return}
+  pulled=true;
   if(!data){if(!D.updated)D.updated=new Date().toISOString();save(false);return push()}
   const r=data.data,ru=r.updated||'',lu=D.updated||'';
   if(ru>lu){D=r;save(false);genAll();render();cst('☁ ✓')}
@@ -357,7 +353,7 @@ async function initCloud(){
   try{
     const{data}=await sb.auth.getSession();user=data.session?data.session.user:null;
     sb.auth.onAuthStateChange((ev,ses)=>{const u=ses?ses.user:null,was=user;user=u;
-      if(u&&(!was||was.id!=u.id))pull().then(render);else if(!u)render()});
+      if(u&&(!was||was.id!=u.id)){pulled=false;pull().then(render)}else if(!u)render()});
     if(user)await pull();
   }catch(e){cst('⚠ nėra ryšio')}
   ready=true;render();
@@ -388,8 +384,53 @@ async function logout(){
   D=JSON.parse(JSON.stringify(DEF));user=null;cst('');render();
 }
 
+/* ---- privatumas ---- */
+const consentView=()=>`<div class="card"><h3>Privatumas</h3><p>Prisijungdami ir naudodamiesi programa patvirtinate, kad susipažinote su <a href="privacy.html" target="_blank" rel="noopener">Privatumo politika ir naudojimo sąlygomis</a>.</p><p class="acts"><button class="pri" onclick="acceptC()">Sutinku ir tęsiu</button><button onclick="sb.auth.signOut()">Atsijungti</button></p></div>`;
+function acceptC(){D.settings.consent=iso(new Date());save();render()}
+const dataCard=()=>`<div class="card"><b>Privatumas ir duomenys</b><p><a href="privacy.html" target="_blank" rel="noopener">Privatumo politika ir naudojimo sąlygos</a></p><p><button class="bad" onclick="delAccount()">🗑 ${sb&&user?'Ištrinti mano duomenis ir paskyrą':'Ištrinti duomenis šiame įrenginyje'}</button></p></div>`;
+async function delAccount(){
+  const cloud=sb&&user;
+  if(!confirm(cloud?'Ištrinti visus jūsų duomenis iš debesies ir šio įrenginio bei paskyrą? Šio veiksmo atšaukti negalima.':'Ištrinti visus duomenis šiame įrenginyje? Šio veiksmo atšaukti negalima.'))return;
+  let full=true;
+  if(cloud){
+    let ok=false;
+    try{const r=await sb.rpc('delete_my_account');ok=!r.error}catch(e){}
+    if(!ok){full=false;const r2=await sb.from('app_data').delete().eq('user_id',user.id);if(r2.error)return toast('Nepavyko ištrinti – bandykite vėliau')}
+    try{await sb.auth.signOut()}catch(e){}
+  }
+  try{localStorage.removeItem(K)}catch(e){}
+  D=JSON.parse(JSON.stringify(DEF));user=null;pulled=false;skip=false;cst('');render();
+  toast(full?'Duomenys ištrinti':'Duomenys ištrinti. Prisijungimo įrašą ištrinsime paprašius el. paštu');
+}
+
+/* ---- pirmoji nuostata ---- */
+const needSetup=()=>!D.settings.onboarded&&!D.students.length;
+function setup(){return `<div class="card"><h2 style="margin:0 0 4px">Sveiki!</h2><p class="mut">Šie duomenys bus naudojami sąskaitose. Vėliau juos galėsite keisti skiltyje „Nustatymai“.</p>
+<b>Jūs (paslaugos teikėjas)</b>
+<label>Vardas, pavardė</label><input id="w_n"><label>Adresas</label><input id="w_a">
+<label>Veiklos pažyma (nebūtina)</label><input id="w_v" placeholder="pvz., IDV veiklos pažyma Nr. …">
+<div class="two"><div><label>Sąskaitos Nr. (IBAN)</label><input id="w_i"></div><div><label>Bankas</label><input id="w_b"></div></div>
+<p><b>Paslaugos gavėjas</b> <small>(kam išrašote sąskaitas)</small></p>
+<label>Pavadinimas</label><input id="w_c"><div class="two"><div><label>Kodas</label><input id="w_k"></div><div><label>Adresas</label><input id="w_ca"></div></div>
+<label>Sąskaitą priėmė (nebūtina)</label><input id="w_r">
+<p><b>Kaina ir numeracija</b></p>
+<div class="two"><div><label>Kaina už valandą, €</label><input type="number" id="w_p" value="15"></div><div><label>Serija</label><input id="w_s" value="SF"></div></div>
+<label>Pirmos sąskaitos numeris</label><input type="number" id="w_nn" value="1">
+<p class="acts"><button class="pri" onclick="saveSetup()">Išsaugoti ir pradėti</button><button onclick="skipSetup()">Praleisti</button></p></div>`}
+function saveSetup(){
+  const g=i=>$('#w_'+i).value.trim(),L=(a,b)=>b?a+b:'';
+  Object.assign(D.settings,{onboarded:true,rate:+g('p')||15,series:g('s')||'SF',nextNo:+g('nn')||1,issuer:g('n'),receiver:g('r'),
+   provider:['Paslaugos teikėjas: '+g('n'),L('Adresas: ',g('a')),g('v'),L('A.s. Nr. ',g('i')),L('Bankas: ',g('b'))].filter(Boolean).join('\n'),
+   client:[L('Paslaugos gavėjas: ',g('c')),L('Įmonės kodas: ',g('k')),L('Adresas: ',g('ca'))].filter(Boolean).join('\n')});
+  save();tab='stu';render();toast('Dabar pridėkite mokinius');
+}
+function skipSetup(){D.settings.onboarded=true;save();render()}
+
 /* ---- shell ---- */
 function render(){
+  if(sb&&ready&&user&&pulled&&!D.settings.consent){$('#nav').innerHTML='';$('#app').innerHTML=consentView();return}
+  if(sb&&ready&&user&&needSetup()&&!pulled){$('#nav').innerHTML='';$('#app').innerHTML='<div class="card"><p>Nepavyko gauti duomenų iš debesies (nėra ryšio?). Kol jų negauta, nieko nekeiskite.</p><button class="pri" onclick="pull().then(render)">Bandyti dar kartą</button></div>';return}
+  if(needSetup()&&!(sb&&(!ready||(!user&&!skip)))){$('#nav').innerHTML='';$('#app').innerHTML=setup();return}
   if(sb&&!ready){$('#app').innerHTML='<p class="mut">Kraunama…</p>';return}
   if(sb&&!user&&!skip){$('#nav').innerHTML='';$('#app').innerHTML=loginView();return}
   const tabs={home:'Pradžia',cal:'Kalendorius',stu:'Mokiniai',inv:'Sąskaita',set:'Nustatymai'};
@@ -398,6 +439,7 @@ function render(){
   if(tab=='inv'&&curInv){$('#i_prev').innerHTML=invHTML(curInv)}
 }
 genAll();render();sb?initCloud():initF();
+if('serviceWorker' in navigator&&location.protocol.indexOf('http')==0)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
