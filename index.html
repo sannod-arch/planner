@@ -41,13 +41,21 @@ input[type=checkbox]{width:auto}.two{display:grid;grid-template-columns:1fr 1fr;
 .invoice h2{text-align:center;margin:0 0 6px}.invoice .c{text-align:center;margin:2px 0}
 .invoice table{width:100%;border-collapse:collapse;margin:12px 0}.invoice td,.invoice th{border:1px solid #000;padding:5px;font-size:13px}
 .invoice th{text-align:center}.invoice td.r{text-align:right}
+[hidden]{display:none!important}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.top h1{margin:0}
+.avatar{position:relative;width:34px;height:34px;border-radius:50%;padding:0;font-weight:700;background:var(--ac);color:#fff;border-color:var(--ac)}
+.avatar.demo{background:#e0a21b;border-color:#e0a21b;color:#000}
+.avatar::after{content:'';position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;border:2px solid var(--card);display:none}
+.avatar.ok::after{display:block;background:var(--ok)}.avatar.busy::after{display:block;background:#e0a21b}.avatar.err::after{display:block;background:var(--bad)}
+#accm{position:fixed;top:52px;right:10px;z-index:15;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;min-width:240px;max-width:calc(100vw - 20px);box-shadow:0 8px 24px #0003}
+#accm button{width:100%;margin-top:6px}#accm p{margin:6px 0}
 #printArea{display:none}
 @media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important}.invoice{border:0;padding:0}@page{size:A4;margin:18mm}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
-<header><h1>📚 Pamokų planuotojas <small id="fstat"></small> <small id="cstat"></small></h1><nav id="nav"></nav></header>
+<header><div class="top"><h1>📚 Pamokų planuotojas <small id="fstat"></small></h1><button id="acc" class="avatar" onclick="accMenu()" hidden></button></div><nav id="nav"></nav></header>
 <main id="app"></main>
 <div id="modal"></div><div id="toast"></div><div id="printArea"></div>
 <script>
@@ -286,7 +294,7 @@ function delInv(i){if(confirm('Ištrinti sąskaitą?')){D.invoices.splice(i,1);s
 function printInv(){if(!curInv)buildInv();$('#printArea').innerHTML=invHTML(curInv);document.title='Saskaita_'+curInv.series+'_'+curInv.no;window.print()}
 
 /* ---- settings / data ---- */
-function settings(){const s=D.settings;return `${acctCard()}<div class="card"><b>Nustatymai</b>
+function settings(){const s=D.settings;return `<div class="card"><b>Nustatymai</b>
   <div class="two"><div><label>Kaina už valandą, €</label><input type="number" id="c_r" value="${s.rate}"></div><div><label>Kitas sąskaitos nr.</label><input type="number" id="c_n" value="${s.nextNo}"></div></div>
   <label>Serija</label><input id="c_s" value="${esc(s.series)}"><label>Paslaugos teikėjas (sąskaitoje)</label><textarea id="c_p" rows="5">${esc(s.provider)}</textarea>
   <label>Paslaugos gavėjas (sąskaitoje)</label><textarea id="c_c" rows="4">${esc(s.client)}</textarea>
@@ -335,7 +343,29 @@ const SB_KEY=(window.PP_CONFIG&&PP_CONFIG.key)||'';   // nustatoma faile config.
 let sb=null,user=null,skip=false,ready=false,cTimer=null,coolUntil=0,pulled=false,demo=false;
 let authErr=(()=>{const q=new URLSearchParams(location.hash.slice(1)+'&'+location.search.slice(1));return (q.get('error_description')||'').replace(/\+/g,' ')})();
 try{if(window.supabase&&SB_KEY)sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){}
-const cst=t=>{const e=$('#cstat');if(e)e.textContent=t};
+let cText='';
+const cst=t=>{cText=t;updAcc()};
+const cState=()=>/⚠/.test(cText)?'err':/…/.test(cText)?'busy':/✓/.test(cText)?'ok':'';
+const cLabel=()=>({ok:'☁ Sinchronizuota',busy:'☁ Sinchronizuojama…',err:'⚠ Nesinchronizuota (nėra ryšio?)'})[cState()]||'';
+const uName=()=>user?((user.user_metadata&&(user.user_metadata.full_name||user.user_metadata.name))||user.email||'?'):'';
+function updAcc(){
+  const b=$('#acc');if(!b)return;
+  if(demo){b.hidden=false;b.textContent='D';b.className='avatar demo';return}
+  if(!sb||(!user&&!skip)){b.hidden=true;return}
+  b.hidden=false;
+  if(user){b.textContent=uName()[0].toUpperCase();b.className='avatar '+cState()}
+  else{b.textContent='?';b.className='avatar'}
+}
+function closeAcc(){const m=$('#accm');if(m)m.remove()}
+function accMenu(){
+  if($('#accm'))return closeAcc();
+  const d=document.createElement('div');d.id='accm';
+  d.innerHTML=demo?`<b>🎮 Demo režimas</b><p class="mut">Duomenys netikri ir nesaugomi.</p><button class="pri" onclick="location.reload()">Išeiti iš demo</button>`
+   :user?`<b>${esc(uName())}</b><div class="mut">${esc(user.email||'')}</div><p class="mut">${cLabel()||'—'}</p><button onclick="closeAcc();pull().then(()=>toast('Atnaujinta'))">🔄 Sinchronizuoti dabar</button><button onclick="closeAcc();logout()">Atsijungti</button>`
+   :`<b>Nesate prisijungę</b><p class="mut">Duomenys saugomi tik šiame įrenginyje.</p><button class="pri" onclick="closeAcc();skip=false;render()">Prisijungti</button>`;
+  document.body.appendChild(d);
+}
+document.addEventListener('click',e=>{if(!e.target.closest('#accm,#acc'))closeAcc()});
 async function push(){
   if(!sb||!user)return;cst('☁ įrašoma…');
   const{error}=await sb.from('app_data').upsert({user_id:user.id,data:D,updated_at:D.updated});
@@ -375,16 +405,10 @@ async function login(){
   if(error)coolUntil=0;
   toast(error?(/rate limit/i.test(error.message)?'Per daug laiškų – palaukite apie valandą arba nustatykite savo SMTP':'Klaida: '+error.message):'Nuoroda išsiųsta – naudokite ją tik vieną kartą, naujausią');
 }
-function acctCard(){
-  if(demo)return '<div class="card"><b>Demo režimas</b><p class="mut">Duomenys netikri ir nesaugomi.</p><p><button class="pri" onclick="location.reload()">Išeiti iš demo</button></p></div>';
-  if(!sb)return '';
-  return user?`<div class="card"><b>Paskyra</b><p class="mut">${esc(user.email)} · <span id="cstat2">sinchronizuojama automatiškai</span></p><p class="acts"><button onclick="pull().then(()=>toast('Atnaujinta'))">🔄 Sinchronizuoti dabar</button><button onclick="logout()">Atsijungti</button></p></div>`
-   :`<div class="card"><b>Paskyra</b><p class="mut">Dirbate be prisijungimo (duomenys tik šiame įrenginyje).</p><p><button class="pri" onclick="skip=false;render()">Prisijungti</button></p></div>`;
-}
 async function logout(){
-  if(!confirm('Atsijungti? Vietinė kopija šiame įrenginyje bus išvalyta.'))return;
+  if(!confirm((/⚠|…/.test(cText)?'DĖMESIO: yra nesinchronizuotų pakeitimų, jie bus prarasti.\n':'')+'Atsijungti? Vietinė kopija šiame įrenginyje bus išvalyta.'))return;
   await sb.auth.signOut();try{localStorage.removeItem(K)}catch(e){}
-  D=JSON.parse(JSON.stringify(DEF));user=null;cst('');render();
+  D=JSON.parse(JSON.stringify(DEF));user=null;pulled=false;cst('');render();
 }
 
 /* ---- demo ---- */
@@ -447,6 +471,7 @@ function skipSetup(){D.settings.onboarded=true;save();render()}
 
 /* ---- shell ---- */
 function render(){
+  updAcc();
   if(sb&&ready&&user&&pulled&&!D.settings.consent){$('#nav').innerHTML='';$('#app').innerHTML=consentView();return}
   if(sb&&ready&&user&&needSetup()&&!pulled){$('#nav').innerHTML='';$('#app').innerHTML='<div class="card"><p>Nepavyko gauti duomenų iš debesies (nėra ryšio?). Kol jų negauta, nieko nekeiskite.</p><button class="pri" onclick="pull().then(render)">Bandyti dar kartą</button></div>';return}
   if(needSetup()&&!(sb&&(!ready||(!user&&!skip)))){$('#nav').innerHTML='';$('#app').innerHTML=setup();return}
