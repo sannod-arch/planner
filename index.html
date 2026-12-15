@@ -77,6 +77,7 @@ const FT={types:[{description:'JSON',accept:{'application/json':['.json']}}]};
 const idb=(mode,fn)=>new Promise((res,rej)=>{const r=indexedDB.open('pp',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onerror=()=>rej(r.error);r.onsuccess=()=>{const t=r.result.transaction('k',mode),q=fn(t.objectStore('k'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error)}});
 const fstat=h=>{const e=$('#fstat');if(e)e.innerHTML=h};
 const save=(touch=true)=>{
+  if(demo)return;
   if(touch)D.updated=new Date().toISOString();
   try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}
   if(!touch)return;
@@ -90,6 +91,7 @@ async function loadF(h){
   fh=h;genAll();fstat('💾 '+esc(fh.name)+' ✓');
 }
 async function pickF(create){
+  if(demo)return toast('Demo režime negalima');
   if(!window.showOpenFilePicker)return toast('Veikia tik Chrome / Edge kompiuteryje');
   try{
     let h;if(create)h=await showSaveFilePicker({...FT,suggestedName:'pamokos.json'});else[h]=await showOpenFilePicker(FT);
@@ -330,7 +332,7 @@ async function impICS(el){
 /* ---- Supabase (debesis) ---- */
 const SB_URL=(window.PP_CONFIG&&PP_CONFIG.url)||'';
 const SB_KEY=(window.PP_CONFIG&&PP_CONFIG.key)||'';   // nustatoma faile config.js
-let sb=null,user=null,skip=false,ready=false,cTimer=null,coolUntil=0,pulled=false;
+let sb=null,user=null,skip=false,ready=false,cTimer=null,coolUntil=0,pulled=false,demo=false;
 let authErr=(()=>{const q=new URLSearchParams(location.hash.slice(1)+'&'+location.search.slice(1));return (q.get('error_description')||'').replace(/\+/g,' ')})();
 try{if(window.supabase&&SB_KEY)sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){}
 const cst=t=>{const e=$('#cstat');if(e)e.textContent=t};
@@ -360,7 +362,7 @@ async function initCloud(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
 }
 function loginView(){return `<div class="card"><h3>Prisijungimas</h3><p><button class="pri" onclick="loginG()">Prisijungti su Google</button></p><p class="mut">Arba įveskite el. paštą – gausite nuorodą prisijungti. Duomenys bus sinchronizuojami visuose įrenginiuose.</p>
-  ${authErr?`<p style="color:var(--bad)">Klaida: ${esc(authErr)}</p>`:''}<label>El. paštas</label><input type="email" id="lg" autocomplete="email"><p class="acts"><button class="pri" onclick="login()">Gauti nuorodą</button><button onclick="skip=true;render()">Dirbti be prisijungimo</button></p></div>`}
+  ${authErr?`<p style="color:var(--bad)">Klaida: ${esc(authErr)}</p>`:''}<label>El. paštas</label><input type="email" id="lg" autocomplete="email"><p class="acts"><button class="pri" onclick="login()">Gauti nuorodą</button><button onclick="skip=true;render()">Dirbti be prisijungimo</button></p><p><button onclick="startDemo()">🎮 Išbandyti demo (be prisijungimo)</button></p></div>`}
 async function loginG(){
   const{error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href.split('#')[0].split('?')[0]}});
   if(error)toast('Klaida: '+error.message);
@@ -374,6 +376,7 @@ async function login(){
   toast(error?(/rate limit/i.test(error.message)?'Per daug laiškų – palaukite apie valandą arba nustatykite savo SMTP':'Klaida: '+error.message):'Nuoroda išsiųsta – naudokite ją tik vieną kartą, naujausią');
 }
 function acctCard(){
+  if(demo)return '<div class="card"><b>Demo režimas</b><p class="mut">Duomenys netikri ir nesaugomi.</p><p><button class="pri" onclick="location.reload()">Išeiti iš demo</button></p></div>';
   if(!sb)return '';
   return user?`<div class="card"><b>Paskyra</b><p class="mut">${esc(user.email)} · <span id="cstat2">sinchronizuojama automatiškai</span></p><p class="acts"><button onclick="pull().then(()=>toast('Atnaujinta'))">🔄 Sinchronizuoti dabar</button><button onclick="logout()">Atsijungti</button></p></div>`
    :`<div class="card"><b>Paskyra</b><p class="mut">Dirbate be prisijungimo (duomenys tik šiame įrenginyje).</p><p><button class="pri" onclick="skip=false;render()">Prisijungti</button></p></div>`;
@@ -384,10 +387,26 @@ async function logout(){
   D=JSON.parse(JSON.stringify(DEF));user=null;cst('');render();
 }
 
+/* ---- demo ---- */
+function startDemo(){
+  const n=new Date(),from=iso(new Date(n.getFullYear(),n.getMonth()-1,1));
+  const S=(id,name,fmt,day,start,dur)=>({id,name,fmt,day,start,dur,from,until:'',ex:[],active:true});
+  D={settings:{rate:15,series:'DEMO',nextNo:1,issuer:'Demo Mokytojas',receiver:'Demo Klientas',consent:'demo',onboarded:true,
+    provider:'Paslaugos teikėjas: Demo Mokytojas\nAdresas: Pavyzdžio g. 1, Vilnius\nA.s. Nr. LT00 0000 0000 0000 0000\nBankas: Demo bankas',
+    client:'Paslaugos gavėjas: MB „Demo klientas“\nĮmonės kodas: 000000000\nAdresas: Pavyzdžio g. 2, Vilnius'},
+   students:[S('d1','Mokinys A','nuotolinės',1,'17:00',1),S('d2','Mokinė B','nuotolinės',2,'18:00',1.5),S('d3','Mokinys C','gyvos',3,'15:30',1),S('d4','Mokinė D','gyvos',4,'17:00',1.5)],
+   lessons:[],invoices:[]};
+  demo=true;skip=true;curInv=null;
+  for(let i=-1;i<3;i++){const d=new Date(n.getFullYear(),n.getMonth()+i,1);gen(d.getFullYear(),d.getMonth())}
+  let k=0;D.lessons.sort(cmp).forEach(l=>{if(lEnd(l)<n)l.status=(++k%6==0)?'missed':'done'});
+  tab='home';cal={y:n.getFullYear(),m:n.getMonth(),sel:iso(n)};render();window.scrollTo(0,0);
+}
+const demoBar=()=>`<div class="card" style="border-color:#e0a21b;background:#fff8e1;color:#000"><b>🎮 DEMO režimas</b> – duomenys netikri ir nesaugomi. Išbandykite kalendorių, pamokų žymėjimą ir sąskaitos sudarymą.<p class="acts"><button class="sm" onclick="startDemo()">↺ Atstatyti</button><button class="sm pri" onclick="location.reload()">Išeiti iš demo</button></p></div>`;
+
 /* ---- privatumas ---- */
 const consentView=()=>`<div class="card"><h3>Privatumas</h3><p>Prisijungdami ir naudodamiesi programa patvirtinate, kad susipažinote su <a href="privacy.html" target="_blank" rel="noopener">Privatumo politika ir naudojimo sąlygomis</a>.</p><p class="acts"><button class="pri" onclick="acceptC()">Sutinku ir tęsiu</button><button onclick="sb.auth.signOut()">Atsijungti</button></p></div>`;
 function acceptC(){D.settings.consent=iso(new Date());save();render()}
-const dataCard=()=>`<div class="card"><b>Privatumas ir duomenys</b><p><a href="privacy.html" target="_blank" rel="noopener">Privatumo politika ir naudojimo sąlygos</a></p><p><button class="bad" onclick="delAccount()">🗑 ${sb&&user?'Ištrinti mano duomenis ir paskyrą':'Ištrinti duomenis šiame įrenginyje'}</button></p></div>`;
+const dataCard=()=>demo?'':`<div class="card"><b>Privatumas ir duomenys</b><p><a href="privacy.html" target="_blank" rel="noopener">Privatumo politika ir naudojimo sąlygos</a></p><p><button class="bad" onclick="delAccount()">🗑 ${sb&&user?'Ištrinti mano duomenis ir paskyrą':'Ištrinti duomenis šiame įrenginyje'}</button></p></div>`;
 async function delAccount(){
   const cloud=sb&&user;
   if(!confirm(cloud?'Ištrinti visus jūsų duomenis iš debesies ir šio įrenginio bei paskyrą? Šio veiksmo atšaukti negalima.':'Ištrinti visus duomenis šiame įrenginyje? Šio veiksmo atšaukti negalima.'))return;
@@ -416,7 +435,7 @@ function setup(){return `<div class="card"><h2 style="margin:0 0 4px">Sveiki!</h
 <p><b>Kaina ir numeracija</b></p>
 <div class="two"><div><label>Kaina už valandą, €</label><input type="number" id="w_p" value="15"></div><div><label>Serija</label><input id="w_s" value="SF"></div></div>
 <label>Pirmos sąskaitos numeris</label><input type="number" id="w_nn" value="1">
-<p class="acts"><button class="pri" onclick="saveSetup()">Išsaugoti ir pradėti</button><button onclick="skipSetup()">Praleisti</button></p></div>`}
+<p class="acts"><button class="pri" onclick="saveSetup()">Išsaugoti ir pradėti</button><button onclick="skipSetup()">Praleisti</button></p><p><button onclick="startDemo()">🎮 Pirma išbandyti demo</button></p></div>`}
 function saveSetup(){
   const g=i=>$('#w_'+i).value.trim(),L=(a,b)=>b?a+b:'';
   Object.assign(D.settings,{onboarded:true,rate:+g('p')||15,series:g('s')||'SF',nextNo:+g('nn')||1,issuer:g('n'),receiver:g('r'),
@@ -435,7 +454,7 @@ function render(){
   if(sb&&!user&&!skip){$('#nav').innerHTML='';$('#app').innerHTML=loginView();return}
   const tabs={home:'Pradžia',cal:'Kalendorius',stu:'Mokiniai',inv:'Sąskaita',set:'Nustatymai'};
   $('#nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${v}</button>`).join('');
-  $('#app').innerHTML={home,cal:calendar,stu:students,inv:invoice,set:settings}[tab]();
+  $('#app').innerHTML=(demo?demoBar():'')+{home,cal:calendar,stu:students,inv:invoice,set:settings}[tab]();
   if(tab=='inv'&&curInv){$('#i_prev').innerHTML=invHTML(curInv)}
 }
 genAll();render();sb?initCloud():initF();
