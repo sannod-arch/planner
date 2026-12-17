@@ -62,13 +62,39 @@ nav .ic{font-size:21px;line-height:1.1}
 .avatar.ok::after{display:block;background:var(--ok)}.avatar.busy::after{display:block;background:#e0a21b}.avatar.err::after{display:block;background:var(--bad)}
 #accm{position:fixed;top:52px;right:10px;z-index:15;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;min-width:240px;max-width:calc(100vw - 20px);box-shadow:0 8px 24px #0003}
 #accm button{width:100%;margin-top:6px}#accm p{margin:6px 0}
+.sw{display:none;position:relative;flex:1;max-width:440px;margin:0 12px}
+.sres{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:var(--card);border:1px solid var(--ln);border-radius:12px;box-shadow:0 8px 24px #0003;z-index:20;max-height:60vh;overflow:auto}
+.sres div{padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--ln)}.sres div:last-child{border:0}.sres div:hover{background:var(--bg)}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;display:flex;gap:10px;align-items:center}
+.tile b{font-size:22px;display:block;line-height:1.1}.tile .ti{font-size:26px}.tile small{display:block}
+.hgrid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.av{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;font-size:12px;font-weight:700;flex:none}
+.mc{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}.mc .h{font-size:11px;color:var(--mut);font-style:normal}
+.md{border:0;background:transparent;aspect-ratio:1;border-radius:50%;padding:0;position:relative;font-size:13px}
+.md.td{background:var(--ac);color:#fff}.md.hs::after{content:'';position:absolute;bottom:3px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ac)}.md.td.hs::after{background:#fff}
+.qa{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.qa button,.qa .btn{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;font-size:13px;padding:10px 6px}.qa span{font-size:22px}
+.rs{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln);cursor:pointer}.rs:last-child{border:0}.rs>div{flex:1}
+@media(min-width:701px){.sw{display:block}.tiles{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:1000px){
+nav{position:fixed;left:0;top:0;bottom:0;width:220px;flex-direction:column;gap:4px;padding:72px 12px 12px;background:var(--card);border-right:1px solid var(--ln);overflow:auto;z-index:6}
+nav::before{content:'📚 Pamokų planuotojas';position:absolute;top:20px;left:18px;font-weight:700;font-size:16px}
+nav button{flex:none;justify-content:flex-start;border:0;background:transparent;padding:11px 14px;border-radius:12px;font-size:15px}
+nav button.on{background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac);font-weight:700}
+header{margin-left:220px}.top h1 .t{display:none}.top{margin-bottom:0}
+main{margin-left:220px;max-width:none;padding:16px 24px}
+.narrow{max-width:900px}
+.hgrid{grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.day{min-height:92px}.chip{font-size:11px}
+}
 #printArea{display:none}
 @media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important}.invoice{border:0;padding:0}@page{size:A4;margin:18mm}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
-<header><div class="top"><h1>📚 Pamokų planuotojas <small id="fstat"></small></h1><button id="acc" class="avatar" onclick="accMenu()" hidden></button></div><nav id="nav"></nav></header>
+<header><div class="top"><h1><span class="t">📚 Pamokų planuotojas</span> <small id="fstat"></small></h1><div class="sw"><input id="q" type="search" placeholder="🔍 Ieškoti mokinio ar pamokos…" oninput="doSearch(this.value)" autocomplete="off"><div id="sres" class="sres" hidden></div></div><button id="acc" class="avatar" onclick="accMenu()" hidden></button></div><nav id="nav"></nav></header>
 <main id="app"></main>
 <div id="modal"></div><div id="toast"></div><div id="printArea"></div>
 <script>
@@ -188,24 +214,55 @@ function saveL(id){
 function delL(id){if(!confirm('Ištrinti pamoką?'))return;const l=D.lessons.find(x=>x.id==id);exclude(l);D.lessons=D.lessons.filter(x=>x!=l);save();closeM();render()}
 
 /* ---- views ---- */
+const MG=['sausio','vasario','kovo','balandžio','gegužės','birželio','liepos','rugpjūčio','rugsėjo','spalio','lapkričio','gruodžio'];
+const hue=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;return h};
+const avatar=n=>`<span class="av" style="background:hsl(${hue(n)},70%,88%);color:hsl(${hue(n)},50%,28%)">${esc((n.trim().slice(0,2)||'?').toUpperCase())}</span>`;
+let mini={y:new Date().getFullYear(),m:new Date().getMonth()};
+function miniGo(n){const d=new Date(mini.y,mini.m+n,1);mini={y:d.getFullYear(),m:d.getMonth()};render()}
+function goDay(k){setSel(k);tab='cal';cal.view='day';const r=$('#sres');if(r)r.hidden=true;const q=$('#q');if(q)q.value='';render();scrollTo(0,0)}
+function miniCal(){
+  gen(mini.y,mini.m);save(false);
+  const off=(new Date(mini.y,mini.m,1).getDay()+6)%7,days=new Date(mini.y,mini.m+1,0).getDate(),td=iso(new Date());
+  const has=new Set(D.lessons.filter(l=>l.date.startsWith(mini.y+'-'+pad(mini.m+1))&&l.status!='missed').map(l=>l.date));
+  let h=`<div class="card"><div class="bar"><b>${MONTHS[mini.m]} ${mini.y}</b><span class="acts"><button class="sm" onclick="miniGo(-1)">‹</button><button class="sm" onclick="miniGo(1)">›</button></span></div><div class="mc">`+['Pr','An','Tr','Kt','Pn','Št','Sk'].map(x=>`<i class="h">${x}</i>`).join('');
+  for(let i=0;i<off;i++)h+='<i></i>';
+  for(let d=1;d<=days;d++){const k=mini.y+'-'+pad(mini.m+1)+'-'+pad(d);h+=`<button class="md ${k==td?'td':''} ${has.has(k)?'hs':''}" onclick="goDay('${k}')">${d}</button>`}
+  return h+'</div></div>';
+}
+function doSearch(q){
+  const box=$('#sres');q=norm(q.trim());
+  if(!q){box.innerHTML='';box.hidden=true;return}
+  const t=iso(new Date()),st=D.students.filter(s=>norm(s.name).includes(q)).slice(0,5);
+  const m=D.lessons.filter(l=>norm(stu(l.sid).name).includes(q)||l.date.includes(q)).sort(cmp);
+  const ls=[...m.filter(l=>l.date>=t),...m.filter(l=>l.date<t).reverse()].slice(0,6);
+  box.innerHTML=st.map(s=>`<div onclick="$('#sres').hidden=true;editS('${s.id}')">👤 <b>${esc(s.name)}</b> <small>${s.fmt}</small></div>`).join('')
+   +ls.map(l=>`<div onclick="goDay('${l.date}')">📅 ${l.date} ${l.start} · ${esc(stu(l.sid).name)} <small>${ST[l.status]}</small></div>`).join('')||'<div class="mut">Nieko nerasta</div>';
+  box.hidden=false;
+}
 function home(){
-  const now=new Date(),ls=D.lessons.filter(l=>l.status=='planned').sort(cmp);
+  const now=new Date(),td=iso(now),mk=td.slice(0,7);
+  const ls=D.lessons.filter(l=>l.status=='planned').sort(cmp);
   const up=ls.filter(l=>lEnd(l)>=now),past=ls.filter(l=>lEnd(l)<now);
-  let h='';
-  if(past.length)h+=`<div class="card warn"><b>Pažymėkite rezultatą (${past.length})</b>${past.slice(-6).map(l=>lessonRow(l,1)).join('')}</div>`;
+  const today=D.lessons.filter(l=>l.date==td).sort(cmp),dn=D.lessons.filter(l=>l.status=='done'&&l.date.startsWith(mk));
+  const first=(uName()||'').split(/[\s@]/)[0];
+  let L=`<div class="card"><div class="bar" style="margin:0"><div><h2 style="margin:0">👋 Labas${first?', '+esc(first):''}!</h2><div class="mut">${DAYS[now.getDay()]}, ${now.getFullYear()} m. ${MG[now.getMonth()]} ${now.getDate()} d.</div></div><button class="pri" onclick="editL('','${td}')">+ Pridėti pamoką</button></div></div>`;
+  const T=(i,v,t)=>`<div class="tile"><span class="ti">${i}</span><div><b>${v}</b><small>${t}</small></div></div>`;
+  L+=`<div class="tiles">${T('📅',today.length,'Šiandien pamokos')}${T('✅',dn.length,'Įvykusios šį mėnesį')}${T('⏳',past.length,'Laukia atžymos')}${T('💶',money(dn.reduce((a,l)=>a+priceC(l),0))+' €','Pajamos šį mėnesį')}</div>`;
+  if(past.length)L+=`<div class="card warn"><b>Pažymėkite rezultatą (${past.length})</b>${past.slice(-6).map(l=>lessonRow(l,1)).join('')}</div>`;
   const n=up[0];
   if(n){
-    const today=pd(iso(now)),df=Math.round((pd(n.date)-today)/864e5);
-    const rel=df==0?'Šiandien':df==1?'Rytoj':'Po '+df+' d.';
-    h+=`<div class="card big"><small>Artimiausia pamoka · ${rel}</small><h2>${esc(stu(n.sid).name)}</h2>
+    const df=Math.round((pd(n.date)-pd(td))/864e5),rel=df==0?'Šiandien':df==1?'Rytoj':'Po '+df+' d.';
+    L+=`<div class="card big"><small>Artimiausia pamoka · ${rel}</small><h2>${esc(stu(n.sid).name)}</h2>
     <div>${DAYS[pd(n.date).getDay()]}, ${n.date}</div><div class="t">${n.start}–${endT(n.start,n.dur)}</div>
     <span class="tag">${n.fmt}</span><span class="tag">${durT(n.dur)}</span><span class="tag">${money(priceC(n))} €</span>
     <p class="acts"><button class="ok" onclick="setSt('${n.id}','done')">✓ Įvyko</button><button class="bad" onclick="setSt('${n.id}','missed')">✗ Neįvyko</button><button onclick="editL('${n.id}')">✎ Keisti</button></p></div>`;
-    h+='<h3>Kitos pamokos</h3><div class="grid">'+up.slice(1,5).map(l=>`<div class="card" onclick="editL('${l.id}')"><b>${esc(stu(l.sid).name)}</b><br>${DAYS[pd(l.date).getDay()].slice(0,3)}. ${l.date.slice(5)}<br>${l.start}–${endT(l.start,l.dur)}<br><small>${l.fmt} · ${durT(l.dur)} · ${money(priceC(l))} €</small></div>`).join('')+'</div>';
-  }else h+='<div class="card">Nėra suplanuotų pamokų. Pridėkite jas kalendoriuje arba mokinių skiltyje.</div>';
-  const mk=iso(now).slice(0,7),dn=D.lessons.filter(l=>l.status=='done'&&l.date.startsWith(mk));
-  h+=`<div class="card"><small>${MONTHS[now.getMonth()]} – įvykusios pamokos</small><br><b>${dn.length} pam.</b> · <b>${money(dn.reduce((a,l)=>a+priceC(l),0))} €</b></div>`;
-  return h;
+    if(up.length>1)L+='<h3>Kitos pamokos</h3><div class="grid">'+up.slice(1,5).map(l=>`<div class="card" onclick="editL('${l.id}')"><b>${esc(stu(l.sid).name)}</b><br>${DAYS[pd(l.date).getDay()].slice(0,3)}. ${l.date.slice(5)}<br>${l.start}–${endT(l.start,l.dur)}<br><small>${l.fmt} · ${durT(l.dur)} · ${money(priceC(l))} €</small></div>`).join('')+'</div>';
+  }else L+='<div class="card">Nėra suplanuotų pamokų. Pridėkite jas kalendoriuje arba mokinių skiltyje.</div>';
+  if(today.length)L+=`<div class="card"><b>Šiandienos pamokos</b>${today.map(l=>lessonRow(l)).join('')}</div>`;
+  const quick=`<div class="card"><b>Greitieji veiksmai</b><div class="qa"><button onclick="editL('','${td}')"><span>➕</span>Pridėti pamoką</button><button onclick="editS()"><span>👥</span>Pridėti mokinį</button><button onclick="tab='inv';render()"><span>🧾</span>Sudaryti sąskaitą</button><label class="btn"><span>📅</span>Importuoti iš kalendoriaus<input type="file" accept=".ics" hidden onchange="impICS(this)"></label></div></div>`;
+  const rec=D.students.map(s=>({s,last:D.lessons.filter(l=>l.sid==s.id&&l.status=='done').map(l=>l.date).sort().pop()||'',n:D.lessons.filter(l=>l.sid==s.id&&l.date.startsWith(mk)&&l.status!='missed').length})).sort((a,b)=>b.last.localeCompare(a.last)).slice(0,4);
+  const R=miniCal()+quick+(rec.length?`<div class="card"><div class="bar"><b>Paskutiniai mokiniai</b><button class="sm" onclick="tab='stu';render()">Visi →</button></div>${rec.map(r=>`<div class="rs" onclick="editS('${r.s.id}')">${avatar(r.s.name)}<div><b>${esc(r.s.name)}</b><br><small>${r.s.fmt}</small></div><small>${r.n} pam. šį mėn.</small></div>`).join('')}</div>`:'');
+  return `<div class="hgrid"><div>${L}</div><div>${R}</div></div>`;
 }
 function monthView(){
   const f=new Date(cal.y,cal.m,1),off=(f.getDay()+6)%7,days=new Date(cal.y,cal.m+1,0).getDate(),td=iso(new Date());
@@ -416,7 +473,7 @@ function accMenu(){
    :`<b>Nesate prisijungę</b><p class="mut">Duomenys saugomi tik šiame įrenginyje.</p><button class="pri" onclick="closeAcc();skip=false;render()">Prisijungti</button>`;
   document.body.appendChild(d);
 }
-document.addEventListener('click',e=>{if(!e.target.closest('#accm,#acc'))closeAcc()});
+document.addEventListener('click',e=>{if(!e.target.closest('#accm,#acc'))closeAcc();if(!e.target.closest('.sw')){const r=$('#sres');if(r)r.hidden=true}});
 async function push(){
   if(!sb||!user)return;cst('☁ įrašoma…');
   const{error}=await sb.from('app_data').upsert({user_id:user.id,data:D,updated_at:D.updated});
@@ -530,7 +587,7 @@ function render(){
   if(sb&&!user&&!skip){$('#nav').innerHTML='';$('#app').innerHTML=loginView();return}
   const tabs={home:['🏠','Pradžia'],cal:['📅','Kalendorius'],stu:['👥','Mokiniai'],inv:['🧾','Sąskaita'],set:['⚙️','Nustatymai']};
   $('#nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render();scrollTo(0,0)"><span class="ic">${v[0]}</span><span>${v[1]}</span></button>`).join('');
-  $('#app').innerHTML=(demo?demoBar():'')+{home,cal:calendar,stu:students,inv:invoice,set:settings}[tab]();
+  {const body={home,cal:calendar,stu:students,inv:invoice,set:settings}[tab]();$('#app').innerHTML=(demo?demoBar():'')+(tab=='home'?body:'<div class="narrow">'+body+'</div>')}
   if(tab=='inv'&&curInv){$('#i_prev').innerHTML=invHTML(curInv)}
 }
 genAll();render();sb?initCloud():initF();
