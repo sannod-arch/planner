@@ -42,6 +42,11 @@ input[type=checkbox]{width:auto}.two{display:grid;grid-template-columns:1fr 1fr;
 .invoice table{width:100%;border-collapse:collapse;margin:12px 0}.invoice td,.invoice th{border:1px solid #000;padding:5px;font-size:13px}
 .invoice th{text-align:center}.invoice td.r{text-align:right}
 [hidden]{display:none!important}
+.seg{display:flex;gap:4px;flex:1}.seg button{flex:1}
+.tl{position:relative}.hr{position:absolute;left:0;right:0;border-top:1px solid var(--ln);cursor:pointer}.hr span{position:absolute;top:2px;left:0;font-size:11px;color:var(--mut)}
+.blk{position:absolute;left:46px;right:2px;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:6px;overflow:hidden;cursor:pointer;padding:4px 8px;border-radius:8px;border-left:4px solid var(--ac);background:color-mix(in srgb,var(--ac) 14%,var(--card))}
+.blk.done{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card))}.blk.missed{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--card));opacity:.8}
+.blk .acts button{padding:3px 9px}.now{position:absolute;left:40px;right:0;border-top:2px solid var(--bad);z-index:2;pointer-events:none}
 nav button{display:flex;align-items:center;justify-content:center;gap:6px}nav .ic{font-size:16px}nav:empty{display:none}
 @media(max-width:700px){
 nav{position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--card);border-top:1px solid var(--ln);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:2px;overflow:visible}
@@ -129,7 +134,7 @@ const stu=id=>D.students.find(s=>s.id==id)||{name:'?'};
 const priceC=l=>Math.round(l.dur*D.settings.rate*100);
 const lStart=l=>new Date(l.date+'T'+l.start+':00');
 const lEnd=l=>new Date(l.date+'T'+endT(l.start,l.dur)+':00');
-let tab='home',cal={y:new Date().getFullYear(),m:new Date().getMonth(),sel:iso(new Date())},curInv=null;
+let tab='home',cal={y:new Date().getFullYear(),m:new Date().getMonth(),sel:iso(new Date()),view:'month'},curInv=null;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2800)}
 function modal(h){const m=$('#modal');m.innerHTML='<div>'+h+'</div>';m.style.display='flex'}
@@ -160,9 +165,9 @@ function lessonRow(l,showDate){
   return `<div class="row"><div><b>${l.start}–${endT(l.start,l.dur)}</b> ${esc(stu(l.sid).name)}<br><small>${showDate?DAYS[pd(l.date).getDay()].slice(0,3)+'. '+l.date+' · ':''}${l.fmt} · ${durT(l.dur)} · ${money(priceC(l))} €</small></div>
   <div class="acts">${bt}<button class="sm" onclick="editL('${l.id}')">✎</button></div></div>`;
 }
-function editL(id,date){
+function editL(id,date,st){
   if(!id&&!D.students.length)return toast('Pirma pridėkite mokinį');
-  const l=D.lessons.find(x=>x.id==id)||{date:date||iso(new Date()),sid:D.students[0].id,start:'16:00',dur:1,fmt:stu(D.students[0].id).fmt,status:'planned'};
+  const l=D.lessons.find(x=>x.id==id)||{date:date||iso(new Date()),sid:D.students[0].id,start:st||'16:00',dur:1,fmt:stu(D.students[0].id).fmt,status:'planned'};
   const so=D.students.map(s=>`<option value="${s.id}" ${s.id==l.sid?'selected':''}>${esc(s.name)}</option>`).join('');
   modal(`<h3>${id?'Keisti pamoką':'Nauja pamoka'}</h3>
   <label>Mokinys</label><select id="l_s">${so}</select>
@@ -202,10 +207,9 @@ function home(){
   h+=`<div class="card"><small>${MONTHS[now.getMonth()]} – įvykusios pamokos</small><br><b>${dn.length} pam.</b> · <b>${money(dn.reduce((a,l)=>a+priceC(l),0))} €</b></div>`;
   return h;
 }
-function calendar(){
-  gen(cal.y,cal.m);save(false);
+function monthView(){
   const f=new Date(cal.y,cal.m,1),off=(f.getDay()+6)%7,days=new Date(cal.y,cal.m+1,0).getDate(),td=iso(new Date());
-  let h=`<div class="bar"><button onclick="calGo(-1)">‹</button><b>${cal.y} ${MONTHS[cal.m]}</b><button onclick="calGo(1)">›</button></div><div class="cal">`+['Pr','An','Tr','Kt','Pn','Št','Sk'].map(x=>`<div class="h">${x}</div>`).join('');
+  let h=`<div class="cal">`+['Pr','An','Tr','Kt','Pn','Št','Sk'].map(x=>`<div class="h">${x}</div>`).join('');
   for(let i=0;i<off;i++)h+='<div></div>';
   for(let d=1;d<=days;d++){
     const k=cal.y+'-'+pad(cal.m+1)+'-'+pad(d),ls=D.lessons.filter(l=>l.date==k).sort(cmp);
@@ -213,12 +217,51 @@ function calendar(){
   }
   h+='</div>';
   const dl=D.lessons.filter(l=>l.date==cal.sel).sort(cmp);
-  h+=`<div class="card" style="margin-top:12px"><div class="bar"><b>${DAYS[pd(cal.sel).getDay()]}, ${cal.sel}</b><button class="sm pri" onclick="editL('','${cal.sel}')">+ Pamoka</button></div>${dl.map(l=>lessonRow(l)).join('')||'<small>Pamokų nėra</small>'}</div>`;
-  const mk=cal.y+'-'+pad(cal.m+1),dn=D.lessons.filter(l=>l.status=='done'&&l.date.startsWith(mk));
-  h+=`<div class="card"><small>Mėnuo:</small> įvyko <b>${dn.length}</b> · uždirbta <b>${money(dn.reduce((a,l)=>a+priceC(l),0))} €</b> · neįvyko ${D.lessons.filter(l=>l.status=='missed'&&l.date.startsWith(mk)).length}</div>`;
+  h+=`<div class="card" style="margin-top:12px"><div class="bar"><b>${DAYS[pd(cal.sel).getDay()]}, ${cal.sel}</b><span class="acts"><button class="sm" onclick="setView('day')">Diena</button><button class="sm pri" onclick="editL('','${cal.sel}')">+ Pamoka</button></span></div>${dl.map(l=>lessonRow(l)).join('')||'<small>Pamokų nėra</small>'}</div>`;
+  h+=statCard(D.lessons.filter(l=>l.date.startsWith(cal.y+'-'+pad(cal.m+1))),'Mėnuo');
   return h;
 }
-function calGo(n){const d=new Date(cal.y,cal.m+n,1);cal.y=d.getFullYear();cal.m=d.getMonth();cal.sel=iso(d);render()}
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const setSel=k=>{cal.sel=k;const d=pd(k);cal.y=d.getFullYear();cal.m=d.getMonth()};
+const monOf=k=>{const d=pd(k);return addD(d,-((d.getDay()+6)%7))};
+function setView(v){cal.view=v;render()}
+function goToday(){setSel(iso(new Date()));render()}
+function calGo(n){
+  const v=cal.view||'month';
+  if(v=='month')setSel(iso(new Date(cal.y,cal.m+n,1)));else setSel(iso(addD(pd(cal.sel),v=='week'?7*n:n)));
+  render();
+}
+const statCard=(ls,lab)=>{const dn=ls.filter(l=>l.status=='done');return `<div class="card"><small>${lab}:</small> įvyko <b>${dn.length}</b> · uždirbta <b>${money(dn.reduce((a,l)=>a+priceC(l),0))} €</b> · neįvyko ${ls.filter(l=>l.status=='missed').length} · suplanuota ${ls.filter(l=>l.status=='planned').length}</div>`};
+function calendar(){
+  const v=cal.view||'month';let body,title;
+  if(v=='month'){gen(cal.y,cal.m);body=monthView();title=cal.y+' '+MONTHS[cal.m]}
+  else if(v=='week'){const mon=monOf(cal.sel),sun=addD(mon,6);gen(mon.getFullYear(),mon.getMonth());gen(sun.getFullYear(),sun.getMonth());body=weekView(mon);title=iso(mon).slice(5)+' – '+iso(sun).slice(5)+' · '+sun.getFullYear()}
+  else{const d=pd(cal.sel);gen(d.getFullYear(),d.getMonth());body=dayView(cal.sel);title=DAYS[d.getDay()]+', '+cal.sel}
+  save(false);
+  const seg=[['month','Mėnuo'],['week','Savaitė'],['day','Diena']].map(([k,t])=>`<button class="${k==v?'on':''}" onclick="setView('${k}')">${t}</button>`).join('');
+  return `<div class="bar"><div class="seg">${seg}</div><button class="sm" onclick="goToday()">Šiandien</button></div><div class="bar"><button onclick="calGo(-1)">‹</button><b>${title}</b><button onclick="calGo(1)">›</button></div>`+body;
+}
+function weekView(mon){
+  const td=iso(new Date());let all=[],h='';
+  for(let i=0;i<7;i++){
+    const k=iso(addD(mon,i)),ls=D.lessons.filter(l=>l.date==k).sort(cmp);all=all.concat(ls);
+    h+=`<div class="card" style="${k==td?'border-color:var(--ac)':''}"><div class="bar" style="margin:0"><b style="cursor:pointer" onclick="setSel('${k}');setView('day')">${DAYS[(i+1)%7].slice(0,3)}. ${k.slice(5)}${k==td?' · šiandien':''}</b><button class="sm" onclick="editL('','${k}')">+</button></div>${ls.map(l=>lessonRow(l)).join('')||'<small>—</small>'}</div>`;
+  }
+  return statCard(all,'Savaitė')+h;
+}
+function dayView(k){
+  const ls=D.lessons.filter(l=>l.date==k).sort(cmp),PX=56,tm=t=>{const[a,b]=t.split(':').map(Number);return a*60+b};
+  let a=8*60,b=21*60;
+  ls.forEach(l=>{a=Math.min(a,Math.floor(tm(l.start)/60)*60);b=Math.max(b,Math.ceil((tm(l.start)+l.dur*60)/60)*60)});
+  b=Math.min(b,24*60);
+  let rows='';for(let m=a;m<b;m+=60)rows+=`<div class="hr" style="top:${(m-a)*PX/60}px;height:${PX}px" onclick="editL('','${k}','${pad(m/60)}:00')"><span>${pad(m/60)}:00</span></div>`;
+  const blocks=ls.map(l=>{
+    const bt=l.status=='planned'?`<button class="sm ok" onclick="event.stopPropagation();setSt('${l.id}','done')">✓</button><button class="sm bad" onclick="event.stopPropagation();setSt('${l.id}','missed')">✗</button>`:`<span class="st ${l.status}">${ST[l.status]}</span>`;
+    return `<div class="blk ${l.status}" style="top:${(tm(l.start)-a)*PX/60}px;height:${l.dur*PX-3}px" onclick="editL('${l.id}')"><div><b>${l.start}–${endT(l.start,l.dur)} ${esc(stu(l.sid).name)}</b><br><small>${l.fmt} · ${durT(l.dur)} · ${money(priceC(l))} €</small></div><div class="acts">${bt}</div></div>`}).join('');
+  let now='';
+  if(k==iso(new Date())){const n=new Date(),m=n.getHours()*60+n.getMinutes();if(m>=a&&m<=b)now=`<div class="now" style="top:${(m-a)*PX/60}px"></div>`}
+  return statCard(ls,'Diena')+`<div class="card"><div class="tl" style="height:${(b-a)*PX/60}px">${rows}${blocks}${now}</div></div>`+(ls.length?'':'<p class="mut">Pamokų nėra – paspauskite valandą, kad pridėtumėte.</p>');
+}
 
 function students(){
   return `<div class="bar"><b>Mokiniai</b><button class="pri sm" onclick="editS()">+ Mokinys</button></div>`+(D.students.length?'':'<div class="card mut">Kol kas nėra mokinių. Spauskite „+ Mokinys“ arba importuokite .ics skiltyje „Nustatymai“ (mokinio vardas turi būti įvykio pavadinime).</div>')+D.students.map(s=>`<div class="card"><div class="bar"><b>${esc(s.name)} ${s.active?'':'<small>(neaktyvus)</small>'}</b><button class="sm" onclick="editS('${s.id}')">✎ Keisti</button></div>
@@ -431,7 +474,7 @@ function startDemo(){
   demo=true;skip=true;curInv=null;
   for(let i=-1;i<3;i++){const d=new Date(n.getFullYear(),n.getMonth()+i,1);gen(d.getFullYear(),d.getMonth())}
   let k=0;D.lessons.sort(cmp).forEach(l=>{if(lEnd(l)<n)l.status=(++k%6==0)?'missed':'done'});
-  tab='home';cal={y:n.getFullYear(),m:n.getMonth(),sel:iso(n)};render();window.scrollTo(0,0);
+  tab='home';cal={y:n.getFullYear(),m:n.getMonth(),sel:iso(n),view:'month'};render();window.scrollTo(0,0);
 }
 const demoBar=()=>`<div class="card" style="border-color:#e0a21b;background:#fff8e1;color:#000"><b>🎮 DEMO režimas</b> – duomenys netikri ir nesaugomi. Išbandykite kalendorių, pamokų žymėjimą ir sąskaitos sudarymą.<p class="acts"><button class="sm" onclick="startDemo()">↺ Atstatyti</button><button class="sm pri" onclick="location.reload()">Išeiti iš demo</button></p></div>`;
 
